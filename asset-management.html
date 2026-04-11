@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AssetTrack — Asset Management</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root {
+  --bg: #0f0f0f;
+  --bg2: #161616;
+  --bg3: #1e1e1e;
+  --bg4: #252525;
+  --border: #2a2a2a;
+  --border2: #333;
+  --text: #e8e6e0;
+  --text2: #888;
+  --text3: #555;
+  --accent: #c8f542;
+  --accent2: #a8d420;
+  --accent-dim: rgba(200,245,66,0.1);
+  --accent-dim2: rgba(200,245,66,0.05);
+  --red: #ff5f5f;
+  --red-dim: rgba(255,95,95,0.12);
+  --amber: #f5a623;
+  --amber-dim: rgba(245,166,35,0.12);
+  --blue: #60a5fa;
+  --blue-dim: rgba(96,165,250,0.12);
+  --green: #4ade80;
+  --green-dim: rgba(74,222,128,0.1);
+  --purple: #a78bfa;
+  --purple-dim: rgba(167,139,250,0.12);
+  --teal: #2dd4bf;
+  --teal-dim: rgba(45,212,191,0.12);
+  --radius: 6px;
+  --radius-lg: 10px;
+  --mono: 'DM Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5;}
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+/* LAYOUT */
+.app{display:flex;height:100vh;overflow:hidden;}
+.sidebar{width:220px;flex-shrink:0;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:12px;height:52px;flex-shrink:0;}
+.content{flex:1;overflow-y:auto;padding:20px;}
+
+/* SIDEBAR */
+.sidebar-logo{padding:18px 16px 14px;border-bottom:1px solid var(--border);}
+.sidebar-logo .wordmark{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--accent);letter-spacing:0.05em;}
+.sidebar-logo .tagline{font-size:11px;color:var(--text3);margin-top:2px;}
+.nav-section{padding:12px 8px 4px;}
+.nav-label{font-size:10px;font-weight:500;color:var(--text3);letter-spacing:0.08em;text-transform:uppercase;padding:0 8px;margin-bottom:4px;}
+.nav-item{display:flex;align-items:center;gap:9px;padding:7px 10px;font-size:13px;color:var(--text2);cursor:pointer;border-radius:var(--radius);transition:all 0.15s;}
+.nav-item:hover{background:var(--bg3);color:var(--text);}
+.nav-item.active{background:var(--accent-dim);color:var(--accent);}
+.nav-item svg{flex-shrink:0;opacity:0.7;}
+.nav-item.active svg{opacity:1;}
+.nav-count{margin-left:auto;background:var(--bg4);color:var(--text3);font-size:10px;font-family:var(--mono);padding:1px 6px;border-radius:99px;}
+.nav-item.active .nav-count{background:var(--accent-dim);color:var(--accent);}
+.sidebar-footer{margin-top:auto;padding:12px 8px;border-top:1px solid var(--border);}
+
+/* TOPBAR */
+.topbar-title{font-size:14px;font-weight:500;color:var(--text);flex:1;}
+.search-wrap{position:relative;}
+.search-wrap input{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:6px 10px 6px 30px;font-size:12px;color:var(--text);font-family:var(--sans);width:220px;transition:border 0.15s;}
+.search-wrap input:focus{outline:none;border-color:var(--border2);}
+.search-wrap input::placeholder{color:var(--text3);}
+.search-ico{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--text3);width:13px;height:13px;}
+.btn{padding:6px 14px;font-size:12px;font-weight:500;border:1px solid var(--border2);border-radius:var(--radius);background:transparent;color:var(--text2);cursor:pointer;font-family:var(--sans);transition:all 0.15s;display:inline-flex;align-items:center;gap:6px;}
+.btn:hover{border-color:var(--text3);color:var(--text);background:var(--bg3);}
+.btn.accent{background:var(--accent);color:#0f0f0f;border-color:var(--accent);font-weight:500;}
+.btn.accent:hover{background:var(--accent2);border-color:var(--accent2);}
+.btn.sm{padding:4px 10px;font-size:11px;}
+.btn.danger{color:var(--red);border-color:transparent;}
+.btn.danger:hover{background:var(--red-dim);border-color:var(--red);}
+.btn-row{display:flex;gap:8px;align-items:center;}
+
+/* METRICS */
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px;}
+.metric{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px;}
+.metric-label{font-size:11px;color:var(--text3);letter-spacing:0.04em;margin-bottom:6px;text-transform:uppercase;}
+.metric-val{font-size:24px;font-weight:300;color:var(--text);font-family:var(--mono);}
+.metric-val.ok{color:var(--green);}
+.metric-val.warn{color:var(--amber);}
+.metric-val.bad{color:var(--red);}
+.metric-val.accent{color:var(--accent);}
+.metric-sub{font-size:11px;color:var(--text3);margin-top:4px;}
+
+/* PANELS */
+.panel{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;overflow:hidden;}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border);}
+.panel-title{font-size:13px;font-weight:500;color:var(--text);}
+.panel-sub{font-size:11px;color:var(--text3);margin-top:1px;}
+.panel-head-left{display:flex;flex-direction:column;}
+
+/* TABLE */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{text-align:left;padding:8px 14px;font-size:10px;font-weight:500;color:var(--text3);letter-spacing:0.06em;text-transform:uppercase;background:var(--bg3);border-bottom:1px solid var(--border);white-space:nowrap;}
+td{padding:10px 14px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tbody tr{cursor:pointer;transition:background 0.1s;}
+tbody tr:hover td{background:var(--bg3);}
+.tbl-empty{text-align:center;padding:32px;color:var(--text3);font-size:13px;}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:500;font-family:var(--mono);}
+.badge.active{background:var(--green-dim);color:var(--green);}
+.badge.assigned{background:var(--blue-dim);color:var(--blue);}
+.badge.available{background:var(--bg4);color:var(--text3);border:1px solid var(--border2);}
+.badge.maintenance{background:var(--amber-dim);color:var(--amber);}
+.badge.retired{background:var(--red-dim);color:var(--red);}
+.cat{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--radius);font-size:11px;}
+.cat.it{background:var(--blue-dim);color:var(--blue);}
+.cat.furn{background:var(--green-dim);color:var(--green);}
+.cat.veh{background:var(--amber-dim);color:var(--amber);}
+.cat.sw{background:var(--purple-dim);color:var(--purple);}
+.cat.mach{background:var(--teal-dim);color:var(--teal);}
+
+/* FILTERS BAR */
+.filters{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+.filter-label{font-size:11px;color:var(--text3);}
+select{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:4px 8px;font-size:11px;color:var(--text);cursor:pointer;font-family:var(--sans);}
+select:focus{outline:none;border-color:var(--border2);}
+
+/* MODAL */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:100;align-items:center;justify-content:center;padding:20px;}
+.overlay.open{display:flex;}
+.modal{background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius-lg);width:540px;max-width:100%;max-height:90vh;display:flex;flex-direction:column;}
+.modal-lg{width:700px;}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.modal-head h3{font-size:14px;font-weight:500;}
+.modal-body{padding:18px;overflow-y:auto;flex:1;}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid var(--border);flex-shrink:0;}
+.close-btn{background:none;border:none;color:var(--text3);cursor:pointer;font-size:20px;line-height:1;padding:2px;}
+.close-btn:hover{color:var(--text);}
+
+/* FORM */
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:11px;color:var(--text3);margin-bottom:5px;letter-spacing:0.04em;}
+.field input,.field select,.field textarea{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-size:13px;color:var(--text);font-family:var(--sans);transition:border 0.15s;}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-dim);}
+.field textarea{resize:vertical;min-height:70px;}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.field-row-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+.field-hint{font-size:10px;color:var(--text3);margin-top:3px;}
+
+/* DETAIL PANEL */
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+.detail-item label{font-size:10px;color:var(--text3);letter-spacing:0.04em;text-transform:uppercase;}
+.detail-item p{font-size:13px;color:var(--text);margin-top:3px;}
+.detail-tabs{display:flex;border-bottom:1px solid var(--border);margin:-18px -18px 16px;}
+.detail-tab{padding:10px 16px;font-size:12px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all 0.15s;}
+.detail-tab:hover{color:var(--text);}
+.detail-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.hist-entry{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px;}
+.hist-entry:last-child{border-bottom:none;}
+.hist-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);margin-top:4px;flex-shrink:0;}
+.hist-dot.warn{background:var(--amber);}
+.hist-dot.bad{background:var(--red);}
+.hist-time{color:var(--text3);font-family:var(--mono);font-size:11px;flex-shrink:0;}
+
+/* DEPRECIATION BAR */
+.dep-bar-wrap{width:100%;background:var(--bg4);border-radius:2px;height:4px;margin-top:4px;}
+.dep-bar{height:4px;border-radius:2px;background:var(--red);transition:width 0.3s;}
+.dep-ok{background:var(--green);}
+
+/* MAINTENANCE SCHEDULE */
+.sched-item{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;}
+.sched-date{font-family:var(--mono);font-size:11px;color:var(--text3);flex-shrink:0;}
+.sched-overdue{color:var(--red);}
+.sched-soon{color:var(--amber);}
+.sched-ok{color:var(--green);}
+
+/* QR MODAL */
+.qr-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.qr-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:14px;display:flex;flex-direction:column;align-items:center;gap:8px;}
+.qr-card .qr-box{background:#fff;padding:8px;border-radius:4px;}
+.qr-asset-name{font-size:11px;font-weight:500;text-align:center;color:var(--text);}
+.qr-asset-id{font-family:var(--mono);font-size:10px;color:var(--text3);}
+
+/* DEPT FILTER */
+.dept-pill{padding:4px 10px;font-size:11px;border:1px solid var(--border);border-radius:99px;background:transparent;color:var(--text2);cursor:pointer;font-family:var(--sans);transition:all 0.15s;}
+.dept-pill:hover{border-color:var(--text3);color:var(--text);}
+.dept-pill.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent);}
+
+/* TOAST */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:10px 16px;font-size:13px;z-index:999;transform:translateY(60px);opacity:0;transition:all 0.25s;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast.ok{border-left:3px solid var(--green);color:var(--green);}
+.toast.warn{border-left:3px solid var(--amber);color:var(--amber);}
+
+/* PRINT QR */
+@media print{
+  .app{display:block;}
+  .sidebar,.topbar,.no-print{display:none!important;}
+  .qr-print-area{display:grid!important;grid-template-columns:repeat(3,1fr);gap:16px;padding:20px;}
+  .qr-print-card{border:1px solid #ccc;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;}
+}
+
+/* MISC */
+.mono{font-family:var(--mono);}
+.text2{color:var(--text2);}
+.text3{color:var(--text3);}
+.gap8{display:flex;gap:8px;align-items:center;}
+.section-title{font-size:12px;font-weight:500;color:var(--text3);letter-spacing:0.06em;text-transform:uppercase;margin-bottom:10px;}
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0;}
+.tag{display:inline-block;padding:1px 6px;background:var(--bg4);border:1px solid var(--border2);border-radius:var(--radius);font-size:10px;color:var(--text3);font-family:var(--mono);}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="wordmark">ASSETTRACK</div>
+    <div class="tagline">Asset management system</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Overview</div>
+    <div class="nav-item active" data-view="dashboard" onclick="showView('dashboard')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+      Dashboard
+    </div>
+    <div class="nav-item" data-view="assets" onclick="showView('assets')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="2" width="14" height="12" rx="1"/><path d="M1 6h14"/><path d="M5 2v4"/><path d="M11 2v4"/></svg>
+      All assets
+      <span class="nav-count" id="nc-assets">0</span>
+    </div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Manage</div>
+    <div class="nav-item" data-view="assignments" onclick="showView('assignments')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.314 2.686-6 6-6s6 2.686 6 6"/></svg>
+      Assignments
+    </div>
+    <div class="nav-item" data-view="maintenance" onclick="showView('maintenance')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.22 3.22l1.42 1.42M11.36 11.36l1.42 1.42M3.22 12.78l1.42-1.42M11.36 4.64l1.42-1.42"/></svg>
+      Maintenance
+      <span class="nav-count" id="nc-maint">0</span>
+    </div>
+    <div class="nav-item" data-view="depreciation" onclick="showView('depreciation')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="1,12 5,7 8,9 12,3 15,5"/><line x1="1" y1="14" x2="15" y2="14"/></svg>
+      Depreciation
+    </div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Tools</div>
+    <div class="nav-item" data-view="locations" onclick="showView('locations')">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1C5.79 1 4 2.79 4 5c0 3.5 4 9 4 9s4-5.5 4-9c0-2.21-1.79-4-4-4z"/><circle cx="8" cy="5" r="1.5"/></svg>
+      Locations
+    </div>
+    <div class="nav-item" onclick="openQR()">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="5" height="5" rx="0.5"/><rect x="10" y="1" width="5" height="5" rx="0.5"/><rect x="1" y="10" width="5" height="5" rx="0.5"/><rect x="2.5" y="2.5" width="2" height="2"/><rect x="11.5" y="2.5" width="2" height="2"/><rect x="2.5" y="11.5" width="2" height="2"/><path d="M10 10h1.5M13.5 10H15M10 12h5M10 14h2M13.5 14H15"/></svg>
+      QR labels
+    </div>
+    <div class="nav-item" onclick="exportExcel()">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z"/><polyline points="10,2 10,5 13,5"/><line x1="5" y1="9" x2="11" y2="9"/><line x1="5" y1="12" x2="9" y2="12"/></svg>
+      Export Excel
+    </div>
+    <div class="nav-item" onclick="exportCSV()">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h7l3 3v9a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z"/><polyline points="10,2 10,5 13,5"/><path d="M6 10c-.6 0-1-.4-1-1v-1c0-.6.4-1 1-1s1 .4 1 1"/><path d="M9 9c0-.6.4-1 1-1h1"/><path d="M10 9v1h.5c.3 0 .5.2.5.5s-.2.5-.5.5H10"/></svg>
+      Export CSV
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="nav-item accent" style="background:var(--accent-dim);color:var(--accent);" onclick="openAdd()">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="7"/><line x1="8" y1="5" x2="8" y2="11"/><line x1="5" y1="8" x2="11" y2="8"/></svg>
+      Add new asset
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="view-title">Dashboard</div>
+    <div class="search-wrap">
+      <svg class="search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6.5" cy="6.5" r="4.5"/><line x1="10.5" y1="10.5" x2="14" y2="14"/></svg>
+      <input type="text" id="search-input" placeholder="Search assets, IDs, people…" oninput="filterAndRender()">
+    </div>
+    <button class="btn" onclick="exportCSV()">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h7l3 3v9H3V2z"/><polyline points="10,2 10,5 13,5"/><line x1="5" y1="9" x2="11" y2="9"/></svg>
+      CSV
+    </button>
+    <button class="btn" onclick="exportExcel()">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h7l3 3v9H3V2z"/><polyline points="10,2 10,5 13,5"/><line x1="5" y1="9" x2="11" y2="9"/></svg>
+      Excel
+    </button>
+    <button class="btn accent" onclick="openAdd()">+ Add asset</button>
+  </div>
+  <div class="content" id="main-content"></div>
+</div>
+
+</div>
+
+<!-- ADD/EDIT MODAL -->
+<div class="overlay" id="add-modal">
+<div class="modal">
+  <div class="modal-head">
+    <h3 id="modal-title">Add new asset</h3>
+    <button class="close-btn" onclick="closeAdd()">×</button>
+  </div>
+  <div class="modal-body">
+    <input type="hidden" id="f-edit-id">
+    <div class="field-row">
+      <div class="field"><label>Asset name *</label><input type="text" id="f-name" placeholder="e.g. Dell Latitude 5540"></div>
+      <div class="field"><label>Asset ID</label><input type="text" id="f-id" readonly style="opacity:0.5;cursor:default;"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Category *</label>
+        <select id="f-cat">
+          <option>IT Equipment</option><option>Office Furniture</option><option>Vehicle</option><option>Software License</option><option>Machinery</option>
+        </select>
+      </div>
+      <div class="field"><label>Status</label>
+        <select id="f-status">
+          <option value="active">Active</option><option value="available">Available</option><option value="assigned">Assigned</option><option value="maintenance">Maintenance</option><option value="retired">Retired</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Purchase value (₹)</label><input type="number" id="f-value" placeholder="0" min="0"></div>
+      <div class="field"><label>Purchase date</label><input type="date" id="f-date"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Department</label>
+        <select id="f-dept">
+          <option value="">— none —</option>
+          <option>IT</option><option>HR</option><option>Finance</option><option>Operations</option><option>Design</option><option>Engineering</option><option>Sales</option><option>Marketing</option><option>Executive</option><option>Workshop</option>
+        </select>
+      </div>
+      <div class="field"><label>Location</label><input type="text" id="f-loc" placeholder="e.g. Pune HQ – Floor 2"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Assigned to</label><input type="text" id="f-assign" placeholder="Employee name or team"></div>
+      <div class="field"><label>Serial / License #</label><input type="text" id="f-serial" placeholder="Optional"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Custom depreciation rate (% / yr)</label><input type="number" id="f-depr" placeholder="Leave blank for default" min="0" max="100" step="0.5">
+        <div class="field-hint">Default: IT 33%, Vehicles 15%, Furniture 10%, Machinery 10%, Software 100%</div>
+      </div>
+      <div class="field"><label>Next maintenance date</label><input type="date" id="f-maint-date"></div>
+    </div>
+    <div class="field"><label>Notes</label><textarea id="f-notes" placeholder="Any additional details…"></textarea></div>
+    <div class="field"><label>Tags (comma-separated)</label><input type="text" id="f-tags" placeholder="e.g. critical, leased, warranty"></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn" onclick="closeAdd()">Cancel</button>
+    <button class="btn accent" onclick="saveAsset()">Save asset</button>
+  </div>
+</div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="overlay" id="detail-modal">
+<div class="modal modal-lg">
+  <div class="modal-head">
+    <div>
+      <h3 id="d-name">Asset detail</h3>
+      <div style="font-size:11px;color:var(--text3);margin-top:2px;" id="d-sub"></div>
+    </div>
+    <div class="gap8">
+      <button class="btn sm" onclick="editFromDetail()">Edit</button>
+      <button class="close-btn" onclick="closeDetail()">×</button>
+    </div>
+  </div>
+  <div class="modal-body" id="d-body"></div>
+</div>
+</div>
+
+<!-- QR MODAL -->
+<div class="overlay" id="qr-modal">
+<div class="modal modal-lg">
+  <div class="modal-head">
+    <h3>QR code labels</h3>
+    <div class="gap8">
+      <button class="btn sm" onclick="window.print()">Print labels</button>
+      <button class="close-btn" onclick="closeQR()">×</button>
+    </div>
+  </div>
+  <div class="modal-body">
+    <div style="margin-bottom:12px;display:flex;gap:8px;align-items:center;">
+      <span style="font-size:12px;color:var(--text3);">Filter:</span>
+      <select id="qr-cat-filter" onchange="renderQR()" style="font-size:11px;">
+        <option value="">All categories</option>
+        <option>IT Equipment</option><option>Office Furniture</option><option>Vehicle</option><option>Software License</option><option>Machinery</option>
+      </select>
+    </div>
+    <div class="qr-grid" id="qr-grid"></div>
+  </div>
+</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// DATA
+const DEF_RATES = {'IT Equipment':33,'Software License':100,'Vehicle':15,'Office Furniture':10,'Machinery':10};
+const CAT_CLASS = {'IT Equipment':'it','Office Furniture':'furn','Vehicle':'veh','Software License':'sw','Machinery':'mach'};
+
+let assets = [
+  {id:'AST-001',name:'Dell Latitude 5540',cat:'IT Equipment',status:'assigned',value:85000,date:'2023-03-15',dept:'IT',assigned:'Priya Sharma',loc:'Pune HQ – Floor 2',serial:'DL5540-PRY-01',deprRate:'',maintDate:'2025-03-15',notes:'Primary work laptop',tags:'laptop,primary',history:[{date:'2023-03-15',event:'Asset registered',type:'ok'},{date:'2023-03-16',event:'Assigned to Priya Sharma',type:'ok'}]},
+  {id:'AST-002',name:'MacBook Pro M3',cat:'IT Equipment',status:'assigned',value:175000,date:'2024-01-10',dept:'Engineering',assigned:'Rohan Mehta',loc:'Pune HQ – Floor 3',serial:'MBP-M3-ROH',deprRate:'',maintDate:'',notes:'',tags:'laptop,apple',history:[{date:'2024-01-10',event:'Asset registered',type:'ok'},{date:'2024-01-11',event:'Assigned to Rohan Mehta',type:'ok'}]},
+  {id:'AST-003',name:'Honda City ZX',cat:'Vehicle',status:'active',value:1350000,date:'2022-07-20',dept:'Operations',assigned:'Fleet',loc:'Parking Lot A',serial:'MH12AB1234',deprRate:'',maintDate:'2025-01-20',notes:'Company fleet vehicle. Insurance due Jul 2025.',tags:'fleet,petrol',history:[{date:'2022-07-20',event:'Asset registered',type:'ok'},{date:'2024-01-20',event:'Annual service completed',type:'ok'},{date:'2024-07-20',event:'Insurance renewed',type:'ok'}]},
+  {id:'AST-004',name:'Microsoft 365 E3',cat:'Software License',status:'active',value:48000,date:'2024-04-01',dept:'IT',assigned:'All staff',loc:'Cloud',serial:'MS365-E3-250',deprRate:'',maintDate:'2025-04-01',notes:'250 seat license, renews Apr 2025',tags:'saas,renewal',history:[{date:'2024-04-01',event:'License purchased – 250 seats',type:'ok'},{date:'2024-04-01',event:'Deployed across all staff',type:'ok'}]},
+  {id:'AST-005',name:'Ergotron Standing Desk Set',cat:'Office Furniture',status:'available',value:22000,date:'2023-09-05',dept:'',assigned:'',loc:'Storage – B1',serial:'',deprRate:'',maintDate:'',notes:'Standing desk + chair combo, unboxed',tags:'furniture,storage',history:[{date:'2023-09-05',event:'Asset registered – in storage',type:'ok'}]},
+  {id:'AST-006',name:'CNC Router Mill',cat:'Machinery',status:'maintenance',value:620000,date:'2021-11-12',dept:'Workshop',assigned:'Workshop',loc:'Factory Floor 1',serial:'CNC-2021-001',deprRate:'',maintDate:'2025-02-01',notes:'Quarterly service overdue',tags:'cnc,critical',history:[{date:'2021-11-12',event:'Asset registered',type:'ok'},{date:'2024-11-01',event:'Scheduled service missed',type:'warn'},{date:'2025-01-10',event:'Sent to maintenance',type:'warn'}]},
+  {id:'AST-007',name:'Dell PowerEdge R750',cat:'IT Equipment',status:'active',value:380000,date:'2022-05-18',dept:'IT',assigned:'IT Dept',loc:'Server Room',serial:'PE-R750-SR01',deprRate:'25',maintDate:'2025-05-18',notes:'Primary DB server, RAID 10',tags:'server,critical',history:[{date:'2022-05-18',event:'Asset registered',type:'ok'},{date:'2024-05-18',event:'Annual maintenance completed',type:'ok'}]},
+  {id:'AST-008',name:'HP LaserJet Pro M404',cat:'IT Equipment',status:'active',value:32000,date:'2023-06-01',dept:'HR',assigned:'HR Dept',loc:'Pune HQ – Floor 1',serial:'HP-LJP-HR01',deprRate:'',maintDate:'',notes:'',tags:'printer',history:[{date:'2023-06-01',event:'Asset registered',type:'ok'}]},
+  {id:'AST-009',name:'Tata Nexon EV Max',cat:'Vehicle',status:'active',value:1680000,date:'2024-02-14',dept:'Executive',assigned:'Fleet',loc:'Parking Lot A',serial:'MH12EV5678',deprRate:'',maintDate:'2025-08-14',notes:'Electric vehicle, charging card #CC-02',tags:'fleet,ev',history:[{date:'2024-02-14',event:'Asset registered',type:'ok'},{date:'2024-02-15',event:'Charging infra setup completed',type:'ok'}]},
+  {id:'AST-010',name:'AutoCAD 2024 Suite',cat:'Software License',status:'active',value:95000,date:'2024-01-01',dept:'Design',assigned:'Design Team',loc:'Cloud',serial:'ACAD-2024-5S',deprRate:'',maintDate:'2025-01-01',notes:'5 seat license, subscription',tags:'saas,design,renewal',history:[{date:'2024-01-01',event:'License renewed – 5 seats',type:'ok'}]},
+  {id:'AST-011',name:'Conference Table (Large)',cat:'Office Furniture',status:'active',value:55000,date:'2021-08-01',dept:'Operations',assigned:'',loc:'Conf Room 3B',serial:'',deprRate:'',maintDate:'',notes:'',tags:'furniture',history:[{date:'2021-08-01',event:'Asset registered',type:'ok'}]},
+  {id:'AST-012',name:'Injection Moulding Machine',cat:'Machinery',status:'active',value:980000,date:'2020-03-10',dept:'Workshop',assigned:'Workshop',loc:'Factory Floor 2',serial:'IMM-2020-002',deprRate:'8',maintDate:'2025-06-10',notes:'Annual service due Jun 2025',tags:'critical,heavy',history:[{date:'2020-03-10',event:'Asset registered',type:'ok'},{date:'2024-06-10',event:'Annual service completed',type:'ok'}]},
+  {id:'AST-013',name:'Lenovo ThinkPad X1',cat:'IT Equipment',status:'assigned',value:92000,date:'2023-11-20',dept:'Finance',assigned:'Anjali Patil',loc:'Pune HQ – Floor 2',serial:'TP-X1-ANJ',deprRate:'',maintDate:'',notes:'',tags:'laptop',history:[{date:'2023-11-20',event:'Asset registered',type:'ok'},{date:'2023-11-21',event:'Assigned to Anjali Patil',type:'ok'}]},
+  {id:'AST-014',name:'Zoom Phone Pro (10 seats)',cat:'Software License',status:'active',value:28000,date:'2024-06-01',dept:'Operations',assigned:'All staff',loc:'Cloud',serial:'ZOOM-PRO-10',deprRate:'',maintDate:'2025-06-01',notes:'Annual renewal Jun 2025',tags:'saas,communication,renewal',history:[{date:'2024-06-01',event:'License activated',type:'ok'}]},
+  {id:'AST-015',name:'Toyota Innova Crysta',cat:'Vehicle',status:'active',value:1920000,date:'2023-04-10',dept:'Operations',assigned:'Fleet',loc:'Parking Lot B',serial:'MH12CD9012',deprRate:'',maintDate:'2025-04-10',notes:'7-seater executive transport',tags:'fleet,executive',history:[{date:'2023-04-10',event:'Asset registered',type:'ok'}]},
+];
+
+let idCounter = 16;
+let currentView = 'dashboard';
+let catFilter = '', statusFilter = '', deptFilter = '';
+let searchQ = '';
+let editingId = null;
+let detailId = null;
+
+// UTILS
+function fmt(n){return '₹'+Math.round(n).toLocaleString('en-IN');}
+function fmtDate(d){if(!d)return '—';const p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function today(){return new Date().toISOString().split('T')[0];}
+function nextId(){return 'AST-'+String(idCounter).padStart(3,'0');}
+
+function calcDepreciation(a){
+  if(!a.date)return a.value;
+  const years=(Date.now()-new Date(a.date).getTime())/(365.25*24*3600*1000);
+  const rate=(a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined)?parseFloat(a.deprRate):(DEF_RATES[a.cat]||10);
+  const cur=a.value*Math.pow(1-rate/100,years);
+  return Math.max(0,Math.round(cur));
+}
+
+function catBadge(c){return `<span class="cat ${CAT_CLASS[c]||''}">${c}</span>`;}
+function statusBadge(s){
+  const labels={active:'Active',assigned:'Assigned',available:'Available',maintenance:'Maintenance',retired:'Retired'};
+  return `<span class="badge ${s}">${labels[s]||s}</span>`;
+}
+function maintDaysLeft(d){
+  if(!d)return null;
+  return Math.round((new Date(d)-Date.now())/(86400000));
+}
+function maintBadge(d){
+  if(!d)return '<span class="text3" style="font-size:11px;">—</span>';
+  const days=maintDaysLeft(d);
+  if(days<0)return `<span style="color:var(--red);font-size:11px;font-family:var(--mono);">Overdue (${Math.abs(days)}d)</span>`;
+  if(days<=30)return `<span style="color:var(--amber);font-size:11px;font-family:var(--mono);">${days}d left</span>`;
+  return `<span style="color:var(--green);font-size:11px;font-family:var(--mono);">${days}d left</span>`;
+}
+
+function toast(msg,type='ok'){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.className='toast '+type;
+  setTimeout(()=>el.classList.add('show'),10);
+  setTimeout(()=>el.classList.remove('show'),3000);
+}
+
+// FILTER
+function getFiltered(){
+  return assets.filter(a=>{
+    const q=searchQ.toLowerCase();
+    const matchQ=!q||[a.name,a.id,a.assigned,a.loc,a.serial,a.tags,a.dept].some(f=>(f||'').toLowerCase().includes(q));
+    const matchC=!catFilter||a.cat===catFilter;
+    const matchS=!statusFilter||a.status===statusFilter;
+    const matchD=!deptFilter||a.dept===deptFilter;
+    return matchQ&&matchC&&matchS&&matchD;
+  });
+}
+function filterAndRender(){
+  searchQ=document.getElementById('search-input').value;
+  render();
+}
+
+// NAV
+function showView(v){
+  currentView=v;
+  document.querySelectorAll('.nav-item[data-view]').forEach(n=>n.classList.toggle('active',n.dataset.view===v));
+  document.getElementById('view-title').textContent={dashboard:'Dashboard',assets:'All assets',assignments:'Assignments',maintenance:'Maintenance',depreciation:'Depreciation',locations:'Locations'}[v]||v;
+  updateNavCounts();
+  render();
+}
+function updateNavCounts(){
+  document.getElementById('nc-assets').textContent=assets.length;
+  document.getElementById('nc-maint').textContent=assets.filter(a=>a.status==='maintenance').length;
+}
+
+// RENDER
+function render(){
+  const el=document.getElementById('main-content');
+  if(currentView==='dashboard') el.innerHTML=renderDashboard();
+  else if(currentView==='assets') el.innerHTML=renderAssets();
+  else if(currentView==='assignments') el.innerHTML=renderAssignments();
+  else if(currentView==='maintenance') el.innerHTML=renderMaintenance();
+  else if(currentView==='depreciation') el.innerHTML=renderDepreciation();
+  else if(currentView==='locations') el.innerHTML=renderLocations();
+}
+
+function renderDashboard(){
+  const total=assets.length;
+  const totalVal=assets.reduce((s,a)=>s+a.value,0);
+  const curVal=assets.reduce((s,a)=>s+calcDepreciation(a),0);
+  const maint=assets.filter(a=>a.status==='maintenance').length;
+  const overdue=assets.filter(a=>a.maintDate&&maintDaysLeft(a.maintDate)<0).length;
+  const cats={};assets.forEach(a=>{cats[a.cat]=(cats[a.cat]||0)+1;});
+  const depts={};assets.filter(a=>a.dept).forEach(a=>{depts[a.dept]=(depts[a.dept]||0)+1;});
+  const upcoming=assets.filter(a=>a.maintDate&&maintDaysLeft(a.maintDate)>=0&&maintDaysLeft(a.maintDate)<=60).sort((a,b)=>new Date(a.maintDate)-new Date(b.maintDate)).slice(0,5);
+  const catRows=Object.entries(cats).map(([c,n])=>`<tr><td>${catBadge(c)}</td><td class="mono" style="text-align:right;">${n}</td><td style="text-align:right;color:var(--text3);">${Math.round(n/total*100)}%</td></tr>`).join('');
+  const upRows=upcoming.length?upcoming.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;">${a.id}</td><td>${a.name}</td><td>${catBadge(a.cat)}</td><td>${maintBadge(a.maintDate)}</td></tr>`).join(''):`<tr><td colspan="4" class="tbl-empty">No upcoming maintenance in 60 days</td></tr>`;
+  return `
+  <div class="metrics">
+    <div class="metric"><div class="metric-label">Total assets</div><div class="metric-val accent">${total}</div><div class="metric-sub">across ${Object.keys(cats).length} categories</div></div>
+    <div class="metric"><div class="metric-label">Book value</div><div class="metric-val" style="font-size:18px;">${fmt(totalVal)}</div><div class="metric-sub">purchase price total</div></div>
+    <div class="metric"><div class="metric-label">Current value</div><div class="metric-val ok" style="font-size:18px;">${fmt(curVal)}</div><div class="metric-sub">${Math.round((totalVal-curVal)/totalVal*100)}% depreciated</div></div>
+    <div class="metric"><div class="metric-label">Needs attention</div><div class="metric-val ${maint>0||overdue>0?'warn':'ok'}">${maint+overdue}</div><div class="metric-sub">${maint} in maint · ${overdue} overdue</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;">
+    <div class="panel">
+      <div class="panel-head"><div class="panel-head-left"><div class="panel-title">By category</div></div></div>
+      <table><thead><tr><th>Category</th><th style="text-align:right;">Count</th><th style="text-align:right;">Share</th></tr></thead><tbody>${catRows}</tbody></table>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div class="panel-head-left"><div class="panel-title">Upcoming maintenance</div><div class="panel-sub">Next 60 days</div></div><button class="btn sm" onclick="showView('maintenance')">View all</button></div>
+      <table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Due</th></tr></thead><tbody>${upRows}</tbody></table>
+    </div>
+  </div>`;
+}
+
+function renderAssets(){
+  const filtered=getFiltered();
+  const depts=[...new Set(assets.filter(a=>a.dept).map(a=>a.dept))].sort();
+  const deptPills=depts.map(d=>`<button class="dept-pill ${deptFilter===d?'active':''}" onclick="setDept('${d}')">${d}</button>`).join('');
+  const rows=filtered.map(a=>`
+    <tr onclick="openDetail('${a.id}')">
+      <td><span class="mono" style="font-size:11px;color:var(--text3);">${a.id}</span></td>
+      <td style="font-weight:500;">${a.name}${a.tags?'<br><span style="font-size:10px;color:var(--text3);">'+a.tags.split(',').map(t=>`<span class="tag">${t.trim()}</span>`).join(' ')+'</span>':''}</td>
+      <td>${catBadge(a.cat)}</td>
+      <td>${statusBadge(a.status)}</td>
+      <td>${a.dept?`<span style="font-size:12px;">${a.dept}</span>`:'<span class="text3">—</span>'}</td>
+      <td style="font-size:12px;">${a.assigned||'<span class="text3">—</span>'}</td>
+      <td style="font-size:12px;">${a.loc||'<span class="text3">—</span>'}</td>
+      <td class="mono" style="text-align:right;">${fmt(a.value)}</td>
+      <td>${maintBadge(a.maintDate)}</td>
+      <td onclick="event.stopPropagation()"><button class="btn sm danger" onclick="deleteAsset('${a.id}')">×</button></td>
+    </tr>`).join('');
+  return `
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-head-left"><div class="panel-title">All assets (${filtered.length} / ${assets.length})</div></div>
+      <div class="gap8">
+        <select onchange="catFilter=this.value;render()"><option value="">All categories</option><option>IT Equipment</option><option>Office Furniture</option><option>Vehicle</option><option>Software License</option><option>Machinery</option></select>
+        <select onchange="statusFilter=this.value;render()"><option value="">All statuses</option><option value="active">Active</option><option value="assigned">Assigned</option><option value="available">Available</option><option value="maintenance">Maintenance</option><option value="retired">Retired</option></select>
+      </div>
+    </div>
+    ${depts.length?`<div style="padding:8px 14px;border-bottom:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><span style="font-size:11px;color:var(--text3);">Dept:</span><button class="dept-pill ${!deptFilter?'active':''}" onclick="setDept('')">All</button>${deptPills}</div>`:''}
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Name / Tags</th><th>Category</th><th>Status</th><th>Dept</th><th>Assigned to</th><th>Location</th><th style="text-align:right;">Value</th><th>Maint.</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="10" class="tbl-empty">No assets match your filters</td></tr>'}</tbody></table></div>
+    <div style="padding:8px 14px;font-size:11px;color:var(--text3);">${filtered.length} results · Click a row to view details</div>
+  </div>`;
+}
+function setDept(d){deptFilter=d;render();}
+
+function renderAssignments(){
+  const assigned=assets.filter(a=>a.assigned&&!['Fleet','All staff','IT Dept','HR Dept','Design Team','Workshop'].includes(a.assigned));
+  const byPerson={};
+  assigned.forEach(a=>{if(!byPerson[a.assigned])byPerson[a.assigned]=[];byPerson[a.assigned].push(a);});
+  const rows=Object.entries(byPerson).map(([p,items])=>items.map((a,i)=>`<tr onclick="openDetail('${a.id}')"><td ${i===0?`rowspan="${items.length}"`:'style="display:none"'}>${i===0?`<span style="font-weight:500;">${p}</span>`:''}</td><td class="mono" style="font-size:11px;color:var(--text3);">${a.id}</td><td>${a.name}</td><td>${catBadge(a.cat)}</td><td>${statusBadge(a.status)}</td><td>${a.dept||'—'}</td><td style="font-size:12px;">${a.loc||'—'}</td><td class="mono" style="text-align:right;">${fmt(a.value)}</td></tr>`).join('')).join('');
+  const unassigned=assets.filter(a=>!a.assigned);
+  const uRows=unassigned.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;color:var(--text3);">${a.id}</td><td>${a.name}</td><td>${catBadge(a.cat)}</td><td>${statusBadge(a.status)}</td><td class="mono" style="text-align:right;">${fmt(a.value)}</td><td style="font-size:12px;">${a.loc||'—'}</td></tr>`).join('');
+  return `
+  <div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+    <div class="metric"><div class="metric-label">Personally assigned</div><div class="metric-val accent">${assigned.length}</div></div>
+    <div class="metric"><div class="metric-label">Unassigned</div><div class="metric-val">${unassigned.length}</div><div class="metric-sub">available for checkout</div></div>
+    <div class="metric"><div class="metric-label">Unique assignees</div><div class="metric-val">${Object.keys(byPerson).length}</div></div>
+  </div>
+  <div class="panel" style="margin-bottom:16px;">
+    <div class="panel-head"><div class="panel-title">Personal assignments</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Employee</th><th>ID</th><th>Asset</th><th>Category</th><th>Status</th><th>Dept</th><th>Location</th><th style="text-align:right;">Value</th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="tbl-empty">No personal assignments</td></tr>'}</tbody></table></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><div class="panel-title">Unassigned / available (${unassigned.length})</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Status</th><th style="text-align:right;">Value</th><th>Location</th></tr></thead><tbody>${uRows||'<tr><td colspan="6" class="tbl-empty">All assets are assigned</td></tr>'}</tbody></table></div>
+  </div>`;
+}
+
+function renderMaintenance(){
+  const maint=assets.filter(a=>a.status==='maintenance');
+  const overdue=assets.filter(a=>a.maintDate&&maintDaysLeft(a.maintDate)<0&&a.status!=='maintenance');
+  const upcoming=assets.filter(a=>a.maintDate&&maintDaysLeft(a.maintDate)>=0&&maintDaysLeft(a.maintDate)<=90).sort((a,b)=>new Date(a.maintDate)-new Date(b.maintDate));
+  const maintRows=maint.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;color:var(--text3);">${a.id}</td><td style="font-weight:500;">${a.name}</td><td>${catBadge(a.cat)}</td><td>${a.loc||'—'}</td><td style="font-size:12px;">${a.notes||'—'}</td><td onclick="event.stopPropagation()"><button class="btn sm" onclick="resolveAsset('${a.id}')">Mark resolved</button></td></tr>`).join('');
+  const odRows=overdue.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;">${a.id}</td><td style="font-weight:500;">${a.name}</td><td>${catBadge(a.cat)}</td><td><span style="color:var(--red);font-size:11px;font-family:var(--mono);">Overdue ${Math.abs(maintDaysLeft(a.maintDate))}d</span></td><td>${fmtDate(a.maintDate)}</td><td onclick="event.stopPropagation()"><button class="btn sm" onclick="setMaintenance('${a.id}')">Send to maint.</button></td></tr>`).join('');
+  const upRows=upcoming.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;">${a.id}</td><td style="font-weight:500;">${a.name}</td><td>${catBadge(a.cat)}</td><td>${maintBadge(a.maintDate)}</td><td>${fmtDate(a.maintDate)}</td><td>${a.dept||'—'}</td></tr>`).join('');
+  return `
+  <div class="metrics" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+    <div class="metric"><div class="metric-label">In maintenance</div><div class="metric-val ${maint.length?'warn':'ok'}">${maint.length}</div></div>
+    <div class="metric"><div class="metric-label">Overdue checks</div><div class="metric-val ${overdue.length?'bad':'ok'}">${overdue.length}</div></div>
+    <div class="metric"><div class="metric-label">Due in 90 days</div><div class="metric-val ${upcoming.length?'warn':'ok'}">${upcoming.length}</div></div>
+    <div class="metric"><div class="metric-label">Operational</div><div class="metric-val ok">${assets.length-maint.length}</div></div>
+  </div>
+  ${maint.length?`<div class="panel" style="margin-bottom:16px;border-color:rgba(245,166,35,0.3);">
+    <div class="panel-head" style="background:rgba(245,166,35,0.06);"><div class="panel-title" style="color:var(--amber);">Currently in maintenance (${maint.length})</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Location</th><th>Notes</th><th></th></tr></thead><tbody>${maintRows}</tbody></table></div>
+  </div>`:''}
+  ${overdue.length?`<div class="panel" style="margin-bottom:16px;border-color:rgba(255,95,95,0.3);">
+    <div class="panel-head" style="background:rgba(255,95,95,0.06);"><div class="panel-title" style="color:var(--red);">Overdue maintenance (${overdue.length})</div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Status</th><th>Was due</th><th></th></tr></thead><tbody>${odRows}</tbody></table></div>
+  </div>`:''}
+  <div class="panel">
+    <div class="panel-head"><div class="panel-head-left"><div class="panel-title">Upcoming scheduled maintenance</div><div class="panel-sub">Next 90 days</div></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Due in</th><th>Date</th><th>Dept</th></tr></thead><tbody>${upRows||'<tr><td colspan="6" class="tbl-empty">No maintenance scheduled in next 90 days</td></tr>'}</tbody></table></div>
+  </div>`;
+}
+
+function renderDepreciation(){
+  const rows=assets.map(a=>{
+    const cur=calcDepreciation(a);const dep=a.value-cur;const pct=Math.round(dep/a.value*100);
+    const rate=(a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined)?parseFloat(a.deprRate):(DEF_RATES[a.cat]||10);
+    const bar=`<div class="dep-bar-wrap"><div class="dep-bar ${pct>80?'':'dep-ok'}" style="width:${Math.min(pct,100)}%"></div></div><span style="font-size:10px;color:var(--text3);font-family:var(--mono);">${pct}%</span>`;
+    const customBadge=a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined?`<span class="tag" style="font-size:9px;">custom</span>`:'';
+    return `<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;color:var(--text3);">${a.id}</td><td style="font-weight:500;">${a.name}</td><td>${catBadge(a.cat)}</td><td class="mono" style="font-size:11px;color:var(--text3);">${rate}%/yr ${customBadge}</td><td class="mono" style="text-align:right;">${fmt(a.value)}</td><td class="mono" style="text-align:right;color:var(--green);">${fmt(cur)}</td><td class="mono" style="text-align:right;color:var(--red);">-${fmt(dep)}</td><td style="min-width:80px;">${bar}</td></tr>`;
+  }).join('');
+  const totalBook=assets.reduce((s,a)=>s+a.value,0);
+  const totalCur=assets.reduce((s,a)=>s+calcDepreciation(a),0);
+  return `
+  <div class="metrics">
+    <div class="metric"><div class="metric-label">Book value</div><div class="metric-val" style="font-size:18px;">${fmt(totalBook)}</div></div>
+    <div class="metric"><div class="metric-label">Current value</div><div class="metric-val ok" style="font-size:18px;">${fmt(totalCur)}</div></div>
+    <div class="metric"><div class="metric-label">Total depreciation</div><div class="metric-val bad" style="font-size:18px;">${fmt(totalBook-totalCur)}</div></div>
+    <div class="metric"><div class="metric-label">Avg depreciation</div><div class="metric-val">${Math.round((totalBook-totalCur)/totalBook*100)}%</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><div class="panel-head-left"><div class="panel-title">Asset depreciation — declining balance</div><div class="panel-sub">Custom rates can be set per asset. Defaults: IT 33%, Vehicles 15%, Machinery 10%, Furniture 10%, Software 100%</div></div></div>
+    <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Rate / yr</th><th style="text-align:right;">Book value</th><th style="text-align:right;">Current value</th><th style="text-align:right;">Depreciation</th><th>Consumed</th></tr></thead><tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
+function renderLocations(){
+  const locs={};
+  assets.forEach(a=>{const l=a.loc||'Unspecified';if(!locs[l])locs[l]=[];locs[l].push(a);});
+  const depts={};
+  assets.filter(a=>a.dept).forEach(a=>{if(!depts[a.dept])depts[a.dept]=[];depts[a.dept].push(a);});
+  const locCards=Object.entries(locs).sort((a,b)=>b[1].length-a[1].length).map(([loc,items])=>`
+    <div class="panel" style="margin-bottom:12px;">
+      <div class="panel-head"><div class="panel-head-left"><div class="panel-title">${loc}</div><div class="panel-sub">${items.length} asset${items.length>1?'s':''} · ${fmt(items.reduce((s,a)=>s+calcDepreciation(a),0))} current value</div></div></div>
+      <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>Asset</th><th>Category</th><th>Status</th><th>Assigned to</th></tr></thead><tbody>${items.map(a=>`<tr onclick="openDetail('${a.id}')"><td class="mono" style="font-size:11px;color:var(--text3);">${a.id}</td><td style="font-weight:500;">${a.name}</td><td>${catBadge(a.cat)}</td><td>${statusBadge(a.status)}</td><td style="font-size:12px;">${a.assigned||'—'}</td></tr>`).join('')}</tbody></table></div>
+    </div>`).join('');
+  const deptCards=Object.entries(depts).sort().map(([dept,items])=>`<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;"><div style="font-weight:500;font-size:13px;margin-bottom:2px;">${dept}</div><div style="font-size:11px;color:var(--text3);">${items.length} assets · ${fmt(items.reduce((s,a)=>s+a.value,0))}</div></div>`).join('');
+  return `
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:20px;align-items:start;">
+    <div>${locCards}</div>
+    <div>
+      <div class="section-title">By department</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">${deptCards||'<div class="text3" style="font-size:12px;">No departments assigned</div>'}</div>
+    </div>
+  </div>`;
+}
+
+// DETAIL
+function openDetail(id){
+  const a=assets.find(x=>x.id===id);if(!a)return;
+  detailId=id;
+  document.getElementById('d-name').textContent=a.name;
+  document.getElementById('d-sub').textContent=`${a.id} · ${a.cat}`;
+  const cur=calcDepreciation(a);const dep=a.value-cur;const pct=Math.round(dep/a.value*100);
+  const rate=(a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined)?a.deprRate:(DEF_RATES[a.cat]||10);
+  document.getElementById('d-body').innerHTML=`
+    <div class="detail-tabs" id="d-tabs">
+      <div class="detail-tab active" onclick="dTab(0)">Overview</div>
+      <div class="detail-tab" onclick="dTab(1)">Financial</div>
+      <div class="detail-tab" onclick="dTab(2)">History</div>
+    </div>
+    <div id="d-panel-0">
+      <div class="detail-grid">
+        <div class="detail-item"><label>Status</label><p>${statusBadge(a.status)}</p></div>
+        <div class="detail-item"><label>Category</label><p>${catBadge(a.cat)}</p></div>
+        <div class="detail-item"><label>Department</label><p>${a.dept||'—'}</p></div>
+        <div class="detail-item"><label>Location</label><p>${a.loc||'—'}</p></div>
+        <div class="detail-item"><label>Assigned to</label><p>${a.assigned||'—'}</p></div>
+        <div class="detail-item"><label>Serial / License #</label><p class="mono" style="font-size:12px;">${a.serial||'—'}</p></div>
+        <div class="detail-item"><label>Purchase date</label><p>${fmtDate(a.date)}</p></div>
+        <div class="detail-item"><label>Next maintenance</label><p>${maintBadge(a.maintDate)} ${a.maintDate?fmtDate(a.maintDate):''}</p></div>
+      </div>
+      ${a.tags?`<div style="margin-bottom:12px;">${a.tags.split(',').map(t=>`<span class="tag">${t.trim()}</span>`).join(' ')}</div>`:''}
+      ${a.notes?`<div style="padding:10px 12px;background:var(--bg3);border-radius:var(--radius);font-size:12px;color:var(--text2);border:1px solid var(--border);margin-bottom:12px;">${a.notes}</div>`:''}
+      <div class="gap8">
+        <button class="btn sm" onclick="setMaintenance('${a.id}');closeDetail();">Send to maintenance</button>
+        <button class="btn sm" onclick="resolveAsset('${a.id}');closeDetail();">Mark resolved</button>
+        <button class="btn sm danger" onclick="deleteAsset('${a.id}');closeDetail();">Remove asset</button>
+      </div>
+    </div>
+    <div id="d-panel-1" style="display:none;">
+      <div class="detail-grid">
+        <div class="detail-item"><label>Purchase value</label><p class="mono">${fmt(a.value)}</p></div>
+        <div class="detail-item"><label>Current value</label><p class="mono" style="color:var(--green);">${fmt(cur)}</p></div>
+        <div class="detail-item"><label>Total depreciation</label><p class="mono" style="color:var(--red);">-${fmt(dep)}</p></div>
+        <div class="detail-item"><label>Depreciation rate</label><p class="mono">${rate}%/yr ${a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined?'<span class="tag" style="font-size:9px;">custom</span>':''}</p></div>
+      </div>
+      <div style="margin-bottom:8px;font-size:11px;color:var(--text3);">Value consumed: ${pct}%</div>
+      <div class="dep-bar-wrap" style="height:8px;border-radius:4px;margin-bottom:16px;"><div class="dep-bar ${pct>80?'':'dep-ok'}" style="width:${pct}%;height:8px;border-radius:4px;"></div></div>
+      <div style="font-size:11px;color:var(--text3);">Method: declining balance · Purchase date: ${fmtDate(a.date)}</div>
+    </div>
+    <div id="d-panel-2" style="display:none;">${(a.history||[]).map(h=>`<div class="hist-entry"><div class="hist-dot ${h.type==='warn'?'warn':h.type==='bad'?'bad':''}"></div><div style="flex:1;">${h.event}</div><div class="hist-time">${fmtDate(h.date)}</div></div>`).join('')||'<div class="text3" style="font-size:12px;">No history yet</div>'}</div>`;
+  document.getElementById('detail-modal').classList.add('open');
+}
+function dTab(n){
+  document.querySelectorAll('.detail-tab').forEach((t,i)=>t.classList.toggle('active',i===n));
+  [0,1,2].forEach(i=>{const el=document.getElementById('d-panel-'+i);if(el)el.style.display=i===n?'block':'none';});
+}
+function closeDetail(){document.getElementById('detail-modal').classList.remove('open');}
+function editFromDetail(){closeDetail();openEdit(detailId);}
+
+// ADD / EDIT
+function openAdd(){
+  editingId=null;
+  document.getElementById('modal-title').textContent='Add new asset';
+  document.getElementById('f-edit-id').value='';
+  document.getElementById('f-id').value=nextId();
+  document.getElementById('f-date').value=today();
+  ['f-name','f-assign','f-loc','f-serial','f-notes','f-tags','f-depr','f-maint-date'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('f-cat').value='IT Equipment';
+  document.getElementById('f-status').value='active';
+  document.getElementById('f-dept').value='';
+  document.getElementById('f-value').value='';
+  document.getElementById('add-modal').classList.add('open');
+}
+function openEdit(id){
+  const a=assets.find(x=>x.id===id);if(!a)return;
+  editingId=id;
+  document.getElementById('modal-title').textContent='Edit asset';
+  document.getElementById('f-edit-id').value=id;
+  document.getElementById('f-id').value=a.id;
+  document.getElementById('f-name').value=a.name;
+  document.getElementById('f-cat').value=a.cat;
+  document.getElementById('f-status').value=a.status;
+  document.getElementById('f-value').value=a.value;
+  document.getElementById('f-date').value=a.date;
+  document.getElementById('f-dept').value=a.dept||'';
+  document.getElementById('f-assign').value=a.assigned||'';
+  document.getElementById('f-loc').value=a.loc||'';
+  document.getElementById('f-serial').value=a.serial||'';
+  document.getElementById('f-depr').value=a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined?a.deprRate:'';
+  document.getElementById('f-maint-date').value=a.maintDate||'';
+  document.getElementById('f-notes').value=a.notes||'';
+  document.getElementById('f-tags').value=a.tags||'';
+  document.getElementById('add-modal').classList.add('open');
+}
+function closeAdd(){document.getElementById('add-modal').classList.remove('open');}
+function saveAsset(){
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){alert('Asset name is required.');return;}
+  const deprVal=document.getElementById('f-depr').value.trim();
+  const obj={
+    id:editingId||nextId(),name,
+    cat:document.getElementById('f-cat').value,
+    status:document.getElementById('f-status').value,
+    value:parseFloat(document.getElementById('f-value').value)||0,
+    date:document.getElementById('f-date').value,
+    dept:document.getElementById('f-dept').value,
+    assigned:document.getElementById('f-assign').value.trim(),
+    loc:document.getElementById('f-loc').value.trim(),
+    serial:document.getElementById('f-serial').value.trim(),
+    deprRate:deprVal!==''?deprVal:'',
+    maintDate:document.getElementById('f-maint-date').value,
+    notes:document.getElementById('f-notes').value.trim(),
+    tags:document.getElementById('f-tags').value.trim(),
+  };
+  if(editingId){
+    const idx=assets.findIndex(a=>a.id===editingId);
+    const old=assets[idx];
+    obj.history=[...(old.history||[]),{date:today(),event:'Asset updated',type:'ok'}];
+    assets[idx]=obj;
+    toast('Asset updated');
+  } else {
+    obj.history=[{date:today(),event:'Asset registered',type:'ok'}];
+    assets.unshift(obj);idCounter++;
+    toast('Asset added');
+  }
+  closeAdd();updateNavCounts();render();
+}
+
+// ACTIONS
+function deleteAsset(id){
+  if(!confirm('Remove this asset permanently?'))return;
+  assets=assets.filter(a=>a.id!==id);
+  updateNavCounts();render();toast('Asset removed','warn');
+}
+function setMaintenance(id){
+  const a=assets.find(x=>x.id===id);if(!a)return;
+  a.status='maintenance';
+  a.history=[...(a.history||[]),{date:today(),event:'Sent to maintenance',type:'warn'}];
+  updateNavCounts();render();toast('Sent to maintenance','warn');
+}
+function resolveAsset(id){
+  const a=assets.find(x=>x.id===id);if(!a)return;
+  a.status='active';
+  a.history=[...(a.history||[]),{date:today(),event:'Maintenance resolved',type:'ok'}];
+  updateNavCounts();render();toast('Marked as resolved');
+}
+
+// EXPORT
+function exportCSV(){
+  const headers=['ID','Name','Category','Status','Department','Assigned To','Location','Serial','Purchase Value','Purchase Date','Current Value','Depr Rate %','Next Maintenance','Notes','Tags'];
+  const rows=assets.map(a=>[a.id,a.name,a.cat,a.status,a.dept,a.assigned,a.loc,a.serial,a.value,a.date,calcDepreciation(a),(a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined?a.deprRate:(DEF_RATES[a.cat]||10)),a.maintDate,a.notes,a.tags].map(v=>'"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
+  const csv=[headers.join(','),...rows].join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='assets.csv';a.click();
+  toast('CSV exported');
+}
+function exportExcel(){
+  const data=assets.map(a=>({'Asset ID':a.id,'Name':a.name,'Category':a.cat,'Status':a.status,'Department':a.dept||'','Assigned To':a.assigned||'','Location':a.loc||'','Serial / License':a.serial||'','Purchase Value (₹)':a.value,'Purchase Date':a.date,'Current Value (₹)':calcDepreciation(a),'Depr Rate %':(a.deprRate!==''&&a.deprRate!==null&&a.deprRate!==undefined?a.deprRate:(DEF_RATES[a.cat]||10)),'Next Maintenance':a.maintDate||'','Notes':a.notes||'','Tags':a.tags||''}));
+  const ws=XLSX.utils.json_to_sheet(data);
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Assets');
+  XLSX.writeFile(wb,'assets.xlsx');
+  toast('Excel exported');
+}
+
+// QR
+function openQR(){
+  document.getElementById('qr-modal').classList.add('open');
+  setTimeout(renderQR,50);
+}
+function closeQR(){document.getElementById('qr-modal').classList.remove('open');}
+function renderQR(){
+  const cat=document.getElementById('qr-cat-filter').value;
+  const list=assets.filter(a=>!cat||a.cat===cat);
+  const grid=document.getElementById('qr-grid');
+  grid.innerHTML='';
+  list.forEach(a=>{
+    const card=document.createElement('div');card.className='qr-card';
+    const box=document.createElement('div');box.className='qr-box';
+    const qrData=`ASSETTRACK|${a.id}|${a.name}|${a.loc||''}|${a.serial||''}`;
+    try{new QRCode(box,{text:qrData,width:96,height:96,colorDark:'#000000',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});}catch(e){box.textContent='QR';}
+    const nm=document.createElement('div');nm.className='qr-asset-name';nm.textContent=a.name;
+    const id=document.createElement('div');id.className='qr-asset-id';id.textContent=a.id;
+    const loc=document.createElement('div');loc.style.cssText='font-size:10px;color:#888;text-align:center;';loc.textContent=a.loc||'';
+    card.appendChild(box);card.appendChild(nm);card.appendChild(id);if(a.loc)card.appendChild(loc);
+    grid.appendChild(card);
+  });
+}
+
+// INIT
+updateNavCounts();
+render();
+</script>
+</body>
+</html>
