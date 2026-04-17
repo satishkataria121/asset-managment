@@ -296,6 +296,7 @@ select:focus{outline:none;border-color:var(--border2);}
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h7l3 3v9H3V2z"/><polyline points="10,2 10,5 13,5"/><line x1="5" y1="9" x2="11" y2="9"/></svg>
       Excel
     </button>
+    <button class="btn" onclick="triggerImport()">Import</button>
     <button class="btn accent" onclick="openAdd()">+ Add asset</button>
   </div>
   <div class="content" id="main-content"></div>
@@ -403,13 +404,14 @@ select:focus{outline:none;border-color:var(--border2);}
 
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
+<input type="file" id="import-input" accept=".csv,.xlsx,.xls" style="display:none" onchange="importAssets(event)">
 
 <script>
 // DATA
 const DEF_RATES = {'IT Equipment':33,'Software License':100,'Vehicle':15,'Office Furniture':10,'Machinery':10};
 const CAT_CLASS = {'IT Equipment':'it','Office Furniture':'furn','Vehicle':'veh','Software License':'sw','Machinery':'mach'};
-
-let assets = [
+const STORAGE_KEY = 'assettrack.assets.v1';
+const seedAssets = [
   {id:'AST-001',name:'Dell Latitude 5540',cat:'IT Equipment',status:'assigned',value:85000,date:'2023-03-15',dept:'IT',assigned:'Priya Sharma',loc:'Pune HQ – Floor 2',serial:'DL5540-PRY-01',deprRate:'',maintDate:'2025-03-15',notes:'Primary work laptop',tags:'laptop,primary',history:[{date:'2023-03-15',event:'Asset registered',type:'ok'},{date:'2023-03-16',event:'Assigned to Priya Sharma',type:'ok'}]},
   {id:'AST-002',name:'MacBook Pro M3',cat:'IT Equipment',status:'assigned',value:175000,date:'2024-01-10',dept:'Engineering',assigned:'Rohan Mehta',loc:'Pune HQ – Floor 3',serial:'MBP-M3-ROH',deprRate:'',maintDate:'',notes:'',tags:'laptop,apple',history:[{date:'2024-01-10',event:'Asset registered',type:'ok'},{date:'2024-01-11',event:'Assigned to Rohan Mehta',type:'ok'}]},
   {id:'AST-003',name:'Honda City ZX',cat:'Vehicle',status:'active',value:1350000,date:'2022-07-20',dept:'Operations',assigned:'Fleet',loc:'Parking Lot A',serial:'MH12AB1234',deprRate:'',maintDate:'2025-01-20',notes:'Company fleet vehicle. Insurance due Jul 2025.',tags:'fleet,petrol',history:[{date:'2022-07-20',event:'Asset registered',type:'ok'},{date:'2024-01-20',event:'Annual service completed',type:'ok'},{date:'2024-07-20',event:'Insurance renewed',type:'ok'}]},
@@ -427,7 +429,29 @@ let assets = [
   {id:'AST-015',name:'Toyota Innova Crysta',cat:'Vehicle',status:'active',value:1920000,date:'2023-04-10',dept:'Operations',assigned:'Fleet',loc:'Parking Lot B',serial:'MH12CD9012',deprRate:'',maintDate:'2025-04-10',notes:'7-seater executive transport',tags:'fleet,executive',history:[{date:'2023-04-10',event:'Asset registered',type:'ok'}]},
 ];
 
-let idCounter = 16;
+function computeNextCounter(list){
+  const maxId=list.reduce((m,a)=>{
+    const n=parseInt(String(a.id||'').replace('AST-',''),10);
+    return Number.isFinite(n)?Math.max(m,n):m;
+  },0);
+  return maxId+1;
+}
+function loadAssets(){
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY);
+    if(!raw)return JSON.parse(JSON.stringify(seedAssets));
+    const parsed=JSON.parse(raw);
+    return Array.isArray(parsed)&&parsed.length?parsed:JSON.parse(JSON.stringify(seedAssets));
+  }catch(e){
+    return JSON.parse(JSON.stringify(seedAssets));
+  }
+}
+function persistAssets(){
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(assets));
+}
+
+let assets = loadAssets();
+let idCounter = computeNextCounter(assets);
 let currentView = 'dashboard';
 let catFilter = '', statusFilter = '', deptFilter = '';
 let searchQ = '';
@@ -787,9 +811,11 @@ function saveAsset(){
     toast('Asset updated');
   } else {
     obj.history=[{date:today(),event:'Asset registered',type:'ok'}];
-    assets.unshift(obj);idCounter++;
+    assets.unshift(obj);
+    idCounter=computeNextCounter(assets);
     toast('Asset added');
   }
+  persistAssets();
   closeAdd();updateNavCounts();render();
 }
 
@@ -797,18 +823,22 @@ function saveAsset(){
 function deleteAsset(id){
   if(!confirm('Remove this asset permanently?'))return;
   assets=assets.filter(a=>a.id!==id);
+  idCounter=computeNextCounter(assets);
+  persistAssets();
   updateNavCounts();render();toast('Asset removed','warn');
 }
 function setMaintenance(id){
   const a=assets.find(x=>x.id===id);if(!a)return;
   a.status='maintenance';
   a.history=[...(a.history||[]),{date:today(),event:'Sent to maintenance',type:'warn'}];
+  persistAssets();
   updateNavCounts();render();toast('Sent to maintenance','warn');
 }
 function resolveAsset(id){
   const a=assets.find(x=>x.id===id);if(!a)return;
   a.status='active';
   a.history=[...(a.history||[]),{date:today(),event:'Maintenance resolved',type:'ok'}];
+  persistAssets();
   updateNavCounts();render();toast('Marked as resolved');
 }
 
@@ -827,6 +857,73 @@ function exportExcel(){
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Assets');
   XLSX.writeFile(wb,'assets.xlsx');
   toast('Excel exported');
+}
+
+function triggerImport(){
+  document.getElementById('import-input').click();
+}
+function normalizeCat(v){
+  const m={
+    'it':'IT Equipment','it equipment':'IT Equipment',
+    'office furniture':'Office Furniture','furniture':'Office Furniture',
+    'vehicle':'Vehicle','vehicles':'Vehicle',
+    'software license':'Software License','software':'Software License',
+    'machinery':'Machinery'
+  };
+  const k=String(v||'').trim().toLowerCase();
+  return m[k]||'IT Equipment';
+}
+function normalizeStatus(v){
+  const m={active:'active',assigned:'assigned',available:'available',maintenance:'maintenance',retired:'retired'};
+  const k=String(v||'').trim().toLowerCase();
+  return m[k]||'active';
+}
+function importAssets(event){
+  const file=event.target.files&&event.target.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=(e)=>{
+    try{
+      const data=new Uint8Array(e.target.result);
+      const wb=XLSX.read(data,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{defval:''});
+      if(!rows.length){toast('Import file has no rows','warn');return;}
+      const imported=rows.map((r,i)=>{
+        const pick=(...keys)=>keys.map(k=>r[k]).find(v=>v!==undefined&&v!==null&&String(v).trim()!=='');
+        const status=normalizeStatus(pick('Status'));
+        const cat=normalizeCat(pick('Category'));
+        return {
+          id:String(pick('ID','Asset ID')||`AST-${String(i+1).padStart(3,'0')}`),
+          name:String(pick('Name','Asset')||`Imported asset ${i+1}`),
+          cat,
+          status,
+          value:parseFloat(pick('Purchase Value','Purchase Value (₹)','Value'))||0,
+          date:String(pick('Purchase Date','Date')||''),
+          dept:String(pick('Department','Dept')||''),
+          assigned:String(pick('Assigned To','Assigned to')||''),
+          loc:String(pick('Location')||''),
+          serial:String(pick('Serial / License','Serial','Serial / License #')||''),
+          deprRate:String(pick('Depr Rate %','Depreciation Rate')||''),
+          maintDate:String(pick('Next Maintenance','Next maintenance date')||''),
+          notes:String(pick('Notes')||''),
+          tags:String(pick('Tags')||''),
+          history:[{date:today(),event:'Imported from file',type:'ok'}]
+        };
+      });
+      assets=imported;
+      idCounter=computeNextCounter(assets);
+      persistAssets();
+      updateNavCounts();
+      render();
+      toast(`Imported ${assets.length} assets`);
+    }catch(err){
+      toast('Import failed. Use CSV/XLSX with headers.','warn');
+    }finally{
+      event.target.value='';
+    }
+  };
+  reader.readAsArrayBuffer(file);
 }
 
 // QR
